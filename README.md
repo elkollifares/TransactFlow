@@ -1,5 +1,7 @@
 # TransactFlow
 
+[![CI](https://github.com/elkollifares/TransactFlow/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/elkollifares/TransactFlow/actions/workflows/ci.yml)
+
 TransactFlow est un MVP fonctionnel de gestion de transactions financières. Il propose un CRUD complet, des indicateurs revenus/dépenses/solde, un dashboard Angular responsive et les artefacts d’intégration Oracle, PL/SQL, SQL Server, SSIS, Control‑M et Denodo.
 
 ![Tableau de bord TransactFlow](docs/dashboard.png)
@@ -92,6 +94,34 @@ curl -X POST http://localhost:5090/api/transactions \
 7. Créer les deux sources JDBC Denodo et exécuter `denodo/transactflow_views.vql`.
 
 Le dépôt ne contient volontairement aucun mot de passe ni chaîne de connexion de production.
+
+## Contrôle du bilan dans Dynamics 365 avec Dataverse
+
+[transactflow_dataverse.py](transactflow_dataverse.py) lit les totaux de l’API locale et met à jour la description d’un compte de démonstration Dynamics 365 via Dataverse. Seuls les revenus, les dépenses et le solde sont transmis.
+
+```mermaid
+flowchart TD
+    A[API locale] --> B[Lire les trois montants]
+    B --> C{Montants finis et solde cohérent ?}
+    C -->|Non| D[Arrêter avant envoi]
+    C -->|Oui| E[Mettre à jour le compte de démonstration]
+    E --> F[Comparer la fiche Dynamics 365 au bilan source]
+```
+
+### Scénarios de recette
+
+| Contrôle | Résultat attendu |
+| --- | --- |
+| Calcul du solde | Avec 100 de revenus et 35 de dépenses, le solde vaut 65. |
+| Cohérence des données | Un solde différent de la différence entre revenus et dépenses interrompt le traitement avant l’envoi. |
+| Compte absent | L’en-tête `If-Match: *` empêche la création accidentelle d’un compte. |
+| Suivi après implantation | Après modification d’une dépense, relancer le script et comparer les trois montants à ceux de `GET /api/transactions/summary`. |
+
+### Publier un bilan de démonstration
+
+1. Depuis la racine du dépôt, lancer `python3 transactflow_dataverse.py` pour afficher la requête avec les valeurs d’exemple, sans connexion externe.
+2. Démarrer l’API sur `http://localhost:5090` avec des données fictives. Définir `DATAVERSE_URL` (par exemple `https://organisation.crm.dynamics.com`), `DEMO_ACCOUNT_ID` (GUID du compte) et `DATAVERSE_TOKEN` (jeton OAuth temporaire) dans l’environnement local.
+3. **Utiliser un compte de test dédié. La publication remplace intégralement sa description.** Lancer `python3 transactflow_dataverse.py --publish`, puis vérifier les montants sur la fiche du compte. Le script effectue une mise à jour à chaque lancement.
 
 ## Vérification
 
